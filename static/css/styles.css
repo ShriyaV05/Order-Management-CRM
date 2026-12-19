@@ -411,6 +411,190 @@ body.auth-required #app-container {
 /* Password Toggle Wrapper & Eye Button */
 .password-input-wrapper input.form-control {
   padding-right: 40px !important;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease, opacity 0.26s ease, transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.password-input-wrapper .login-input-icon,
+.password-input-wrapper .btn-toggle-password {
+  transition: color 0.18s ease, background-color 0.18s ease, transform 0.15s ease, opacity 0.2s ease;
+}
+
+.password-input-wrapper.pwd-animating {
+  z-index: 30;
+}
+
+.password-input-wrapper.pwd-animating input.form-control {
+  color: transparent !important;
+  caret-color: transparent !important;
+  text-shadow: none !important;
+}
+
+.password-input-wrapper.pwd-animating input.form-control::placeholder {
+  color: transparent !important;
+}
+
+.password-input-wrapper.pwd-animating .login-input-icon,
+.password-input-wrapper.pwd-animating .btn-toggle-password {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+.login-input-wrap input.form-control.login-input-error {
+  border-color: #EF4444;
+  background-color: rgba(254, 242, 242, 0.85);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.14);
+}
+
+.login-input-wrap.login-input-shake {
+  animation: loginInputShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes loginInputShake {
+  0%, 100% { transform: translateX(0); }
+  16%, 50%, 82% { transform: translateX(-6px); }
+  33%, 66% { transform: translateX(6px); }
+}
+
+/* Password Animation Stage */
+.pwd-anim-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  display: none;
+  overflow: visible;
+}
+
+.password-input-wrapper.pwd-animating .pwd-anim-stage {
+  display: block;
+}
+
+.pwd-anim-dots-layer {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.pwd-anim-dot {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background-color: #0F172A;
+  transform: translate(var(--dot-x, 0px), -50%) scale(1);
+  opacity: 1;
+  will-change: transform, opacity, background-color;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.pwd-anim-svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 80px;
+  height: 48px;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pwd-check-path {
+  fill: none;
+  stroke: #047857;
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 50;
+  stroke-dashoffset: 50;
+  opacity: 0;
+  filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.9)) drop-shadow(0 4px 12px rgba(4, 120, 87, 0.38));
+  transition: stroke-dashoffset 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
+}
+
+/* Correct Password: Input fades out -> Dots move to center -> Converge & connect -> Green checkmark */
+.password-input-wrapper.pwd-success-gather input.form-control,
+.password-input-wrapper.pwd-success-converge input.form-control,
+.password-input-wrapper.pwd-success-connect input.form-control {
+  opacity: 0 !important;
+  border-color: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.password-input-wrapper.pwd-success-gather .pwd-anim-dot {
+  transform: translate(var(--cx, 160px), -50%) scale(1.05);
+  background-color: #047857;
+}
+
+.password-input-wrapper.pwd-success-converge .pwd-anim-dot {
+  transform: translate(var(--tx, 160px), calc(-50% + var(--ty, 0px))) scale(1.1);
+  background-color: #047857;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease,
+    opacity 0.2s ease;
+}
+
+.password-input-wrapper.pwd-success-connect .pwd-anim-svg {
+  animation: pwdCheckPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.password-input-wrapper.pwd-success-connect .pwd-check-path {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+
+.password-input-wrapper.pwd-success-connect .pwd-anim-dot {
+  transform: translate(var(--tx, 160px), calc(-50% + var(--ty, 0px))) scale(0.75);
+  opacity: 0;
+  background-color: #047857;
+  transition:
+    transform 0.22s ease,
+    opacity 0.22s ease 0.08s;
+}
+
+@keyframes pwdCheckPop {
+  0% { transform: translate(-50%, -50%) scale(0.96); }
+  55% { transform: translate(-50%, -50%) scale(1.18); }
+  100% { transform: translate(-50%, -50%) scale(1.1); }
+}
+
+.login-success-msg {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #065F46;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.75);
+  text-align: center;
+  letter-spacing: 0.01em;
+  animation: loginSuccessFadeIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes loginSuccessFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pwd-anim-dot,
+  .pwd-check-path,
+  .login-input-wrap.login-input-shake,
+  .password-input-wrapper input.form-control {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
 }
 
 .btn-toggle-password {

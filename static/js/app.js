@@ -198,6 +198,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   const loginForm = document.getElementById('login-form');
   const loginError = document.getElementById('login-error');
   const btnLoginSubmit = document.getElementById('btn-login-submit');
+  const loginUsernameInput = document.getElementById('login-username');
+  const passwordWrapper = document.querySelector('.password-input-wrapper');
+  const loginPwdDotsLayer = document.getElementById('login-pwd-dots-layer');
+  const loginSuccessMsg = document.getElementById('login-success-msg');
+  let isLoginAnimating = false;
+  let isLoginSuccessAnimating = false;
 
   function setLoginButtonLoading(isLoading) {
     if (!btnLoginSubmit) return;
@@ -260,6 +266,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   window.addEventListener('auth-changed', (e) => {
+    if (e.detail && e.detail.loggedIn && isLoginSuccessAnimating) {
+      return;
+    }
     updateAuthUI();
     if (e.detail && e.detail.expired) {
       clearLoginForm();
@@ -333,6 +342,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  function resetPasswordAnimUI() {
+    if (passwordWrapper) {
+      passwordWrapper.classList.remove(
+        'pwd-animating',
+        'login-input-shake',
+        'pwd-success-gather',
+        'pwd-success-converge',
+        'pwd-success-connect'
+      );
+    }
+    const usernameWrapper = loginUsernameInput ? loginUsernameInput.closest('.login-input-wrap') : null;
+    if (usernameWrapper) {
+      usernameWrapper.classList.remove('login-input-shake');
+    }
+    if (loginPwdDotsLayer) {
+      loginPwdDotsLayer.innerHTML = '';
+    }
+    if (loginSuccessMsg) {
+      loginSuccessMsg.style.display = 'none';
+    }
+    if (loginPasswordInput) {
+      loginPasswordInput.classList.remove('login-input-error');
+      loginPasswordInput.readOnly = false;
+    }
+    if (loginUsernameInput) {
+      loginUsernameInput.classList.remove('login-input-error');
+      loginUsernameInput.readOnly = false;
+    }
+    if (btnToggleLoginPassword) {
+      btnToggleLoginPassword.disabled = false;
+    }
+  }
+
   function clearLoginForm() {
     const uInput = document.getElementById('login-username');
     const pInput = document.getElementById('login-password');
@@ -340,29 +382,168 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (pInput) pInput.value = '';
     if (loginForm) loginForm.reset();
     resetLoginPasswordVisibility();
+    resetPasswordAnimUI();
+  }
+
+  [loginUsernameInput, loginPasswordInput].forEach((inputEl) => {
+    if (!inputEl) return;
+    inputEl.addEventListener('input', () => {
+      inputEl.classList.remove('login-input-error');
+      const wrap = inputEl.closest('.login-input-wrap');
+      if (wrap) wrap.classList.remove('login-input-shake');
+      if (loginError && loginError.style.display === 'block') {
+        loginError.style.display = 'none';
+      }
+    });
+  });
+
+  function waitAnimMs(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  // Distribute dots evenly along the checkmark polyline centered at (centerX, centerY)
+  // SVG viewBox is 80x48 (center 40,24); Checkmark path M 24 24 L 35 35 L 57 12
+  function buildPasswordDots(pwdLength) {
+    if (!passwordWrapper || !loginPwdDotsLayer || !loginPasswordInput) return null;
+    const rect = passwordWrapper.getBoundingClientRect();
+    const width = rect.width || 348;
+    const centerX = width / 2;
+    const count = Math.max(1, Math.min(pwdLength || 1, 20));
+    const usableStart = 42;
+    const usableEnd = Math.max(usableStart + 20, width - 46);
+    const pitch = Math.min(9.5, (usableEnd - usableStart) / Math.max(count - 1, 1));
+
+    // Checkmark polyline segments relative to center (40, 24)
+    const p0 = { x: -16, y: 0 };
+    const p1 = { x: -5, y: 11 };
+    const p2 = { x: 17, y: -12 };
+    const len1 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const len2 = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const totalLen = len1 + len2;
+
+    loginPwdDotsLayer.innerHTML = '';
+    const dots = [];
+    for (let i = 0; i < count; i++) {
+      const startX = usableStart + i * pitch;
+      const t = count === 1 ? (len1 / totalLen) : (i / (count - 1));
+      const d = t * totalLen;
+      let dx, dy;
+      if (d <= len1) {
+        const segT = d / len1;
+        dx = p0.x + (p1.x - p0.x) * segT;
+        dy = p0.y + (p1.y - p0.y) * segT;
+      } else {
+        const segT = (d - len1) / len2;
+        dx = p1.x + (p2.x - p1.x) * segT;
+        dy = p1.y + (p2.y - p1.y) * segT;
+      }
+
+      const dot = document.createElement('span');
+      dot.className = 'pwd-anim-dot';
+      dot.style.setProperty('--dot-x', `${startX.toFixed(1)}px`);
+      dot.style.setProperty('--cx', `${centerX.toFixed(1)}px`);
+      dot.style.setProperty('--tx', `${(centerX + dx).toFixed(1)}px`);
+      dot.style.setProperty('--ty', `${dy.toFixed(1)}px`);
+
+      loginPwdDotsLayer.appendChild(dot);
+      dots.push(dot);
+    }
+
+    passwordWrapper.classList.add('pwd-animating');
+    // Force layout flush so initial --dot-x positions render before transitioning
+    void passwordWrapper.offsetWidth;
+    return { centerX, dots };
+  }
+
+  async function playLoginErrorAnimation(errorMessage) {
+    resetPasswordAnimUI();
+    const msg = errorMessage || 'Login failed';
+    const lowerMsg = msg.toLowerCase();
+    const isUsernameOnlyError = lowerMsg.includes('username') && !lowerMsg.includes('password');
+    const targetInput = isUsernameOnlyError && loginUsernameInput ? loginUsernameInput : loginPasswordInput;
+    const targetWrapper = targetInput ? targetInput.closest('.login-input-wrap') : passwordWrapper;
+
+    loginError.textContent = msg;
+    loginError.style.display = 'block';
+
+    if (targetInput) {
+      targetInput.classList.add('login-input-error');
+    }
+
+    if (!prefersReducedMotion() && targetWrapper) {
+      void targetWrapper.offsetWidth;
+      targetWrapper.classList.add('login-input-shake');
+      await waitAnimMs(400);
+      targetWrapper.classList.remove('login-input-shake');
+    }
+
+    if (targetInput) {
+      targetInput.focus();
+      targetInput.select();
+    }
+  }
+
+  async function playLoginSuccessAnimation(pwdLength) {
+    buildPasswordDots(pwdLength);
+    if (prefersReducedMotion() || !passwordWrapper) {
+      if (passwordWrapper) {
+        passwordWrapper.classList.add('pwd-animating', 'pwd-success-converge', 'pwd-success-connect');
+      }
+      if (loginSuccessMsg) loginSuccessMsg.style.display = 'block';
+      await waitAnimMs(450);
+      return;
+    }
+
+    // 1. Dots move toward center while input border/background smoothly fade out
+    passwordWrapper.classList.add('pwd-success-gather');
+    await waitAnimMs(240);
+
+    // 2. Dots converge and connect along the checkmark trajectory
+    passwordWrapper.classList.add('pwd-success-converge');
+    await waitAnimMs(260);
+
+    // 3. Connected dots morph into the unified green checkmark + show message
+    passwordWrapper.classList.add('pwd-success-connect');
+    if (loginSuccessMsg) {
+      loginSuccessMsg.style.display = 'block';
+    }
+    await waitAnimMs(820);
   }
 
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isLoginAnimating) return;
+
     loginError.style.display = 'none';
     const username = document.getElementById('login-username').value;
     const password = document.getElementById('login-password').value;
 
+    isLoginAnimating = true;
+    isLoginSuccessAnimating = true;
+    if (loginUsernameInput) loginUsernameInput.readOnly = true;
+    if (loginPasswordInput) loginPasswordInput.readOnly = true;
+    if (btnToggleLoginPassword) btnToggleLoginPassword.disabled = true;
     setLoginButtonLoading(true);
 
+    let loginSucceeded = false;
     try {
       await api.login(username, password);
+      loginSucceeded = true;
+      await playLoginSuccessAnimation(password.length);
       showToast('Logged in successfully!');
+      isLoginSuccessAnimating = false;
       clearLoginForm();
       updateAuthUI();
     } catch (err) {
-      loginError.textContent = err.message || 'Login failed';
-      loginError.style.display = 'block';
+      isLoginSuccessAnimating = false;
+      await playLoginErrorAnimation(err.message || 'Login failed');
     } finally {
-      if (!api.isSessionActive()) {
+      isLoginAnimating = false;
+      isLoginSuccessAnimating = false;
+      if (!loginSucceeded || !api.isSessionActive()) {
         setLoginButtonLoading(false);
       } else {
-        setTimeout(() => setLoginButtonLoading(false), 500);
+        setTimeout(() => setLoginButtonLoading(false), 300);
       }
     }
   });
